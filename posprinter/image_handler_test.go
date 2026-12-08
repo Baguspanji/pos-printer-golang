@@ -84,3 +84,10 @@ func TestPrintImageHandlerRejectsOutOfRangeOffsets(t *testing.T) {
 		t.Fatalf("bottomOffset=21: got %d (%s), want 400", rec.Code, rec.Body.String())
 	}
 }
+
+func TestPrintImageHandlerRejectsUnknownDensity(t *testing.T) {
+	body := `{"printerName":"POS-80","image":"` + tinyPNGBase64(t) + `","density":"extra-bold"}`
+	if rec := postPrintImage(t, body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("density=extra-bold: got %d (%s), want 400", rec.Code, rec.Body.String())
+	}
+}

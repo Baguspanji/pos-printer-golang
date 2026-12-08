@@ -26,6 +26,9 @@ type PrintImageRequest struct {
 	TopOffset int `json:"topOffset,omitempty"`
 	// BottomOffset feeds extra lines after the image, before the cut. Range -20..20.
 	BottomOffset int `json:"bottomOffset,omitempty"`
+	// Density selects the head-heating preset: "" / "normal" (printer
+	// default), "light", or "lighter". See print_density.go.
+	Density string `json:"density,omitempty"`
 }
 
 // PrintImageHandler handles POST /print-image.
@@ -54,6 +57,11 @@ func PrintImageHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "threshold out of range [0, 255]", http.StatusBadRequest)
 		return
 	}
+	density, ok := ParsePrintDensity(req.Density)
+	if !ok {
+		http.Error(w, "density must be one of normal, light, lighter", http.StatusBadRequest)
+		return
+	}
 	if err := validateTopOffset(req.TopOffset); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -73,14 +81,14 @@ func PrintImageHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	escpos, err := ImageToRasterESCPos(raw, uint8(req.Threshold), req.PaperSize)
+	escpos, err := ImageToRasterESCPos(raw, uint8(req.Threshold), req.PaperSize, density)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	fmt.Printf("print-image: %d image bytes -> %d escpos bytes (printer=%s threshold=%d topOffset=%d bottomOffset=%d)\n",
-		len(raw), len(escpos), req.PrinterName, req.Threshold, req.TopOffset, req.BottomOffset)
+	fmt.Printf("print-image: %d image bytes -> %d escpos bytes (printer=%s threshold=%d density=%s topOffset=%d bottomOffset=%d)\n",
+		len(raw), len(escpos), req.PrinterName, req.Threshold, density, req.TopOffset, req.BottomOffset)
 
 	escpos, err = applyTopOffset(escpos, req.TopOffset)
 	if err != nil {

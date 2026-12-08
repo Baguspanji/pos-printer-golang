@@ -1,7 +1,7 @@
 .PHONY: all clean build-windows build-darwin build-linux build-all test
 
 # Default target
-all: build-all
+build: build-all
 
 # Build for Windows
 build-windows:
