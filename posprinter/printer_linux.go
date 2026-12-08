@@ -9,8 +9,12 @@ import (
 	"strings"
 )
 
-// PrintRaw sends raw bytes to the specified printer using CUPS
+// PrintRaw sends raw bytes to the specified printer using CUPS.
+// Jobs are serialised with a short cooldown (see print_cooldown.go) so the
+// thermal head recovers density between back-to-back prints.
 func PrintRaw(printerName string, data []byte) error {
+	beginPrint()
+	defer endPrint()
 	// Create a temporary file to hold the raw data
 	tmpFile, err := os.CreateTemp("", "pos-print-*.raw")
 	if err != nil {

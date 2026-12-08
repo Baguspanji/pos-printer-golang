@@ -56,8 +56,12 @@ type PRINTER_INFO_2 struct {
 	AveragePPM          uint32
 }
 
-// PrintRaw sends raw bytes to the specified printer
+// PrintRaw sends raw bytes to the specified printer.
+// Jobs are serialised with a short cooldown (see print_cooldown.go) so the
+// thermal head recovers density between back-to-back prints.
 func PrintRaw(printerName string, data []byte) error {
+	beginPrint()
+	defer endPrint()
 	// Convert printer name to UTF16 pointer
 	printer, err := windows.UTF16PtrFromString(printerName)
 	if err != nil {
