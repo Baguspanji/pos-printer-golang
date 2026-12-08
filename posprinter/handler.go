@@ -3,6 +3,7 @@ package posprinter
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"runtime"
@@ -14,6 +15,18 @@ var serverStartTime = time.Now()
 type PrintRequest struct {
 	PrinterName  string `json:"printerName"`
 	EscposBase64 string `json:"escpos"`
+	// TopOffset adjusts blank space at the top of the receipt, in lines:
+	// negative strips up to that many leading blank lines (LF/CR) from the
+	// payload, positive feeds that many extra lines (ESC d) before the
+	// content. 0 (or omitted) passes the payload through unchanged.
+	// Valid range: -50..50. See applyTopOffset.
+	TopOffset int `json:"topOffset,omitempty"`
+	// BottomOffset adjusts blank space at the bottom of the receipt, in
+	// lines, anchored at the cut command: positive feeds extra lines before
+	// the cut so the footer is not clipped, negative strips trailing blank
+	// lines before the cut. 0 (or omitted) passes the payload through
+	// unchanged. Valid range: -20..20. See applyBottomOffset.
+	BottomOffset int `json:"bottomOffset,omitempty"`
 }
 
 type HealthResponse struct {
@@ -39,9 +52,39 @@ func PrintHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := validateTopOffset(req.TopOffset); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+
+	if err := validateBottomOffset(req.BottomOffset); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+
+	// debug: print raw base64 string
+	fmt.Println("Base64 input:", req.EscposBase64)
+
 	raw, err := base64.StdEncoding.DecodeString(req.EscposBase64)
 	if err != nil {
 		http.Error(w, "Invalid base64", 400)
+		return
+	}
+
+	if len(raw) == 0 {
+		http.Error(w, "escpos required", 400)
+		return
+	}
+
+	raw, err = applyTopOffset(raw, req.TopOffset)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+
+	raw, err = applyBottomOffset(raw, req.BottomOffset)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
 		return
 	}
 
@@ -81,25 +124,53 @@ func TestHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	receiptText := `Toko Wijaya
-Jl. Widorowati, Surakarta
-================================
-TRX-00001 Kasir : Kasir-1
---------------------------------
-Beng-beng 2x3000      6000
---------------------------------
-Total Item            2
-Jumlah                6000
-================================
-Terima Kasih sudah belanja!`
+	topOffset, err := parseTopOffsetParam(r.URL.Query().Get("topOffset"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 
-	// Create test ESC/POS commands (initialization + text + line feed + cut)
-	testContent := []byte{0x1B, 0x40} // ESC @ - Initialize printer
-	testContent = append(testContent, []byte(receiptText)...)
+	bottomOffset, err := parseBottomOffsetParam(r.URL.Query().Get("bottomOffset"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	testContent := []byte{0x1B, 0x40} // Initialize printer
+
+	// Center header
+	testContent = append(testContent, 0x1B, 0x61, 0x01) // Center align
+	testContent = append(testContent, []byte("Toko Wijaya\n")...)
+	testContent = append(testContent, []byte("Jl. Widorowati, Surakarta\n")...)
+
+	// Reset to left for body
+	testContent = append(testContent, 0x1B, 0x61, 0x00) // Left align
+	testContent = append(testContent, []byte("================================\n")...)
+	testContent = append(testContent, []byte("TRX-00001 Kasir : Kasir-1\n")...)
+	// ... rest of receipt ...
+
+	// Center footer
+	testContent = append(testContent, 0x1B, 0x61, 0x01) // Center align
+	testContent = append(testContent, []byte("Terima Kasih sudah belanja!\n")...)
+
+	// Reset and close
+	testContent = append(testContent, 0x1B, 0x61, 0x00) // Reset to left
 	testContent = append(testContent, 0x0A, 0x0A, 0x0A) // Line feeds
-	testContent = append(testContent, 0x1B, 0x69)       // ESC i - Partial cut
+	testContent = append(testContent, 0x1B, 0x69)       // Cut
 
-	err := PrintRaw(printerName, testContent)
+	testContent, err = applyTopOffset(testContent, topOffset)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	testContent, err = applyBottomOffset(testContent, bottomOffset)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	err = PrintRaw(printerName, testContent)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return

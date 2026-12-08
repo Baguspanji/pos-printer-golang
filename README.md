@@ -82,9 +82,37 @@ Content-Type: application/json
 
 {
   "printerName": "POS-80",
-  "escpos": "<base64-encoded-escpos-data>"
+  "escpos": "<base64-encoded-escpos-data>",
+  "topOffset": -2
 }
 ```
+
+**Optional `topOffset`** (integer, in lines, range `-50`..`50`, default `0`):
+reduces (or increases) the blank space at the top of the receipt before the
+payload is sent to the printer. The middleware transforms the decoded
+ESC/POS payload server-side; the client template does not need to change.
+
+| Value | Effect |
+|-------|--------|
+| `0` (or omitted) | Payload is passed through unchanged (byte-identical, previous behaviour). |
+| Negative, e.g. `-2` | Drops up to 2 leading blank lines (`LF`/`CR`/`CRLF`) at the start of the content. Stripping stops at the first printable byte, so receipt content is never truncated. |
+| Positive, e.g. `2` | Feeds 2 extra lines (`ESC d 2`) before the content. |
+
+The adjustment point is after recognised leading setup sequences
+(`ESC @`, `ESC a n`, `ESC ! n`, `GS ! n`, …), so initialisation/alignment
+commands stay before the first printed line. Out-of-range values, empty
+`escpos`, and negative offsets that would strip the entire payload are
+rejected with `400`.
+
+> Note: a negative offset can only remove blank lines that are present in
+> the payload. It cannot remove the physical margin between the print head
+> and the cutter built into the printer (typically ~12–16 mm); reducing
+> that margin is a printer/driver setting (e.g. top-margin / auto-cut feed
+> options), not something raw ESC/POS bytes at the start of a job can undo
+> on all models.
+
+The same offset is available on the test endpoint for calibration:
+`GET /test?printerName=POS-80&topOffset=-2`.
 
 **Response:**
 ```json
@@ -186,6 +214,7 @@ pos-printer/
 ├── main.go                      # HTTP server entry point
 ├── posprinter/
 │   ├── handler.go              # HTTP handlers (platform-agnostic)
+│   ├── topoffset.go            # topOffset transform for ESC/POS payloads
 │   ├── printer_interface.go   # Printer interface definition
 │   ├── printer_windows.go     # Windows implementation
 │   ├── printer_darwin.go      # macOS implementation
