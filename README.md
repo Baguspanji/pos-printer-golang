@@ -61,12 +61,41 @@ make build-all
 
 The server will start on `http://0.0.0.0:3000`
 
+### Request headers (required)
+
+Every endpoint except `/health` requires the client header below, and every
+`POST` must be JSON. The server validates headers before any handler runs
+(see `middleware/security.go`); missing or invalid headers are rejected with
+`403`, and a wrong `Content-Type` with `415`.
+
+| Header | Value | Notes |
+|--------|-------|-------|
+| `X-POS-Client` | `X-Bagus-Printer` | Required on all endpoints except `/health`. |
+| `Content-Type` | `application/json` | Required on `POST` (`charset` allowed). |
+
+Additional rules:
+
+- `Host` is **not restricted**: any name/address works (localhost, LAN IP,
+  `.test` domain, tunnel hostname, public-looking name). Browser callers
+  are still gated by `Origin` + `X-POS-Client`.
+- `Origin`, when present, must be same-origin, a local/private origin, or
+  listed in `POS_PRINTER_ALLOWED_ORIGINS`.
+- Request bodies are capped at 16 MiB.
+- Methods are fixed: `POST /print`, `POST /print-image`, `GET /printers`,
+  `GET /test`, `GET /health`.
+
+```bash
+# Any request from the web client or curl:
+-H "X-POS-Client: X-Bagus-Printer"
+```
+
 ### API Endpoints
 
 #### 1. List Available Printers
 
 ```bash
 GET /printers
+X-POS-Client: X-Bagus-Printer
 ```
 
 **Response:**
@@ -79,6 +108,7 @@ GET /printers
 ```bash
 POST /print
 Content-Type: application/json
+X-POS-Client: X-Bagus-Printer
 
 {
   "printerName": "POS-80",
@@ -123,6 +153,7 @@ The same offset is available on the test endpoint for calibration:
 
 ```bash
 GET /test
+X-POS-Client: X-Bagus-Printer
 ```
 
 Prints a test receipt to the default printer (POS-80).
