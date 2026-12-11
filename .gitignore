@@ -18,6 +18,7 @@
 go.work
 
 # Build artifacts - platform-specific binaries
+dist/
 pos-printer-windows.exe
 pos-printer-darwin-amd64
 pos-printer-darwin-arm64

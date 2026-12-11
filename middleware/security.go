@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -65,7 +66,9 @@ func Security(next http.HandlerFunc) http.HandlerFunc {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
 
-		if !originAllowed(r.Header.Get("Origin"), r.Host) {
+		origin := r.Header.Get("Origin")
+		if !originAllowed(origin, r.Host) {
+			log.Printf("rejected Origin=%q (Host=%q): origin not allowed; add it to POS_PRINTER_ALLOWED_ORIGINS to allow it", origin, r.Host)
 			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
 		}
@@ -99,8 +102,13 @@ func Security(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // originAllowed reports whether a browser Origin header may call the API.
-// An empty Origin (curl, same-origin GET) is allowed. Same-origin POSTs
-// are compared against the request Host (which itself is unrestricted).
+// An empty Origin (curl, same-origin GET) is allowed. A non-empty Origin is
+// accepted only when it is the request's own Host, a local/private-network
+// origin, or an origin listed in POS_PRINTER_ALLOWED_ORIGINS. Allowlist
+// entries and the Origin are compared in canonical form (lowercased
+// scheme+host, default port dropped, trailing slash ignored), so
+// "HTTP://Example.com/", "http://example.com" and "http://example.com:80"
+// all match the entry "http://example.com".
 func originAllowed(origin, requestHost string) bool {
 	if origin == "" {
 		return true
@@ -115,13 +123,41 @@ func originAllowed(origin, requestHost string) bool {
 	if isLocalHost(stripPort(u.Host)) {
 		return true
 	}
-	normalized := strings.TrimSuffix(origin, "/")
+	normalized := normalizeOrigin(origin)
+	if normalized == "" {
+		return false
+	}
 	for _, allowed := range envList("POS_PRINTER_ALLOWED_ORIGINS") {
-		if strings.EqualFold(strings.TrimSuffix(allowed, "/"), normalized) {
+		if normalizeOrigin(allowed) == normalized {
 			return true
 		}
 	}
 	return false
+}
+
+// normalizeOrigin returns a canonical "scheme://host[:port]" string used to
+// compare a browser Origin against allowlist entries. It lowercases the
+// scheme and host, drops default ports (80/443), and ignores any path or
+// trailing slash. It returns "" when origin is not a valid absolute URL.
+func normalizeOrigin(origin string) string {
+	u, err := url.Parse(strings.TrimSpace(origin))
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port != "" && !isDefaultPort(scheme, port) {
+		return scheme + "://" + net.JoinHostPort(host, port)
+	}
+	return scheme + "://" + host
+}
+
+// isDefaultPort reports whether port is the implicit port for scheme, which
+// normalizeOrigin drops so "http://x:80" compares equal to "http://x".
+func isDefaultPort(scheme, port string) bool {
+	return (scheme == "http" && port == "80") ||
+		(scheme == "https" && port == "443")
 }
 
 // isLocalHost matches loopback names, reserved local TLDs (.localhost,

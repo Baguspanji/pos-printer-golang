@@ -1,0 +1,18 @@
+# Build the Windows (.exe) binary and extract it into ./dist on the host.
+#
+#   docker compose run --rm build-windows
+#
+# Output: dist/pos-printer-windows.exe
+services:
+  build-windows:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # Use the builder stage (has Go + the freshly built .exe at /out).
+      target: builder
+    image: pos-printer/windows-builder
+    # Mount a host dir to receive the compiled binary.
+    volumes:
+      - ./dist:/dist
+    # The binary is already produced at build time; just copy it out.
+    command: ["cp", "/out/pos-printer-windows.exe", "/dist/"]

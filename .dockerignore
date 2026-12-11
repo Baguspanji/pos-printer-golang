@@ -1,0 +1,34 @@
+# VCS & editor
+.git
+.gitignore
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Secrets
+.env
+.env.*
+
+# Build output destination
+dist/
+
+# Existing native binaries (rebuilt inside the container)
+pos-printer
+pos-printer-windows.exe
+pos-printer-darwin-*
+pos-printer-linux-*
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+
+# Docs / scripts not needed in the build context
+README.md
+Makefile
+Dockerfile
+docker-compose.yml
+.dockerignore
+test_receipt.bat
+test_receipt.sh

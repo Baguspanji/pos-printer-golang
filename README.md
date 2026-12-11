@@ -47,6 +47,23 @@ go build
 make build-all
 ```
 
+### Build for Windows with Docker
+
+Cross-compile a native Windows `.exe` without installing Go or a Windows
+toolchain on your machine. The build runs inside a Linux container and writes
+the result to `dist/pos-printer-windows.exe`.
+
+```bash
+# Using Docker (BuildKit must be enabled for --output):
+docker build --target export --output dist .
+
+# Or using Docker Compose:
+docker compose run --rm build-windows
+```
+
+For Windows on ARM (rare), change `GOARCH` from `amd64` to `arm64` in the
+Dockerfile and run the command again.
+
 ## Usage
 
 ### Starting the Server
@@ -88,6 +105,37 @@ Additional rules:
 # Any request from the web client or curl:
 -H "X-POS-Client: X-Bagus-Printer"
 ```
+
+### Allow the web client's origin (CORS)
+
+`localhost`, `127.0.0.1`, `.test`/`.local`/`.localhost` names and private
+(LAN) IPs are allowed automatically, and a page served from the printer's
+own host is always allowed. If the page that triggers printing is served
+from a real domain (for example `https://pos.example.com`), the browser
+sends that domain as the request `Origin` and the server rejects it with a
+CORS/`403 origin not allowed` error — a random public website must not be
+able to drive the cashier printer.
+
+Allow the domain explicitly by listing it in `POS_PRINTER_ALLOWED_ORIGINS`
+(a comma-separated list of `scheme://host[:port]` origins). Set it next to
+the binary in `.env` (loaded automatically at startup) or as a real
+environment variable:
+
+```bash
+# .env — comma-separated, scheme://host[:port]
+POS_PRINTER_ALLOWED_ORIGINS=https://pos.example.com,https://app.example.com
+
+# or as a real env var (Linux/macOS):
+export POS_PRINTER_ALLOWED_ORIGINS=https://pos.example.com
+
+# Windows (PowerShell):
+$env:POS_PRINTER_ALLOWED_ORIGINS = "https://pos.example.com"
+```
+
+Matching is case-insensitive and ignores default ports (`:80`/`:443`) and
+trailing slashes, so `HTTP://Pos.Example.com:443/` matches the entry
+`https://pos.example.com`. On rejection the server logs the exact `Origin`
+to allow. `.env` values never override an already-set environment variable.
 
 ### API Endpoints
 

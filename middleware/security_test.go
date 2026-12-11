@@ -160,6 +160,33 @@ func TestSecurityAllowsConfiguredOrigin(t *testing.T) {
 	}
 }
 
+func TestOriginAllowedNormalizesAllowlist(t *testing.T) {
+	isolateEnv(t)
+	t.Setenv("POS_PRINTER_ALLOWED_ORIGINS",
+		"http://pos.example.com, https://app.example.com:8443/")
+
+	cases := []struct {
+		origin string
+		want   bool
+	}{
+		{"http://pos.example.com", true},
+		{"HTTP://Pos.Example.com/", true},
+		{"http://pos.example.com:80", true},
+		{"http://pos.example.com/checkout", true},
+		{"https://app.example.com:8443", true},
+		{"https://app.example.com", false},  // entry pins :8443, not :443
+		{"http://pos.example.com:8080", false},
+		{"https://evil.example.com", false},
+	}
+	for _, c := range cases {
+		t.Run(c.origin, func(t *testing.T) {
+			if got := originAllowed(c.origin, "localhost:3000"); got != c.want {
+				t.Fatalf("originAllowed(%q) = %v; want %v", c.origin, got, c.want)
+			}
+		})
+	}
+}
+
 func TestSecurityRequiresClientHeader(t *testing.T) {
 	isolateEnv(t)
 

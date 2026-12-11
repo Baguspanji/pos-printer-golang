@@ -37,6 +37,7 @@ func CORS(next http.HandlerFunc) http.HandlerFunc {
 		// Handle preflight requests
 		if r.Method == http.MethodOptions {
 			if origin != "" && !allowed {
+				log.Printf("rejected preflight Origin=%q (Host=%q): origin not allowed; add it to POS_PRINTER_ALLOWED_ORIGINS to allow it", origin, r.Host)
 				http.Error(w, "origin not allowed", http.StatusForbidden)
 				return
 			}
