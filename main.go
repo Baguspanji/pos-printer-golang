@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/baguspanji/pos-printer/middleware"
@@ -17,7 +18,11 @@ import (
 // Content-Type / method and caps the body (Host is unrestricted).
 // See middleware/security.go.
 func main() {
-	loadEnv(".env")
+	if path, ok := loadEnv(); ok {
+		log.Printf("loaded config from %s", path)
+	}
+
+	log.Printf("allowed origins: %s", strings.Join(middleware.AllowedOrigins(), ", "))
 
 	http.HandleFunc("/print", middleware.CORS(middleware.Security(posprinter.PrintHandler)))
 	http.HandleFunc("/print-image", middleware.CORS(middleware.Security(posprinter.PrintImageHandler)))
@@ -29,19 +34,52 @@ func main() {
 	log.Fatal(http.ListenAndServe("0.0.0.0:3000", nil))
 }
 
-// loadEnv reads KEY=VALUE lines from a .env file next to the binary into the
-// process environment, so settings such as POS_PRINTER_ALLOWED_ORIGINS can be
-// configured without exporting them in every shell. It is called before the
-// server starts, and env values are read lazily per request by middleware, so
-// allowlisted origins apply immediately.
+// loadEnv locates a .env file and loads its KEY=VALUE lines into the process
+// environment, so settings such as POS_PRINTER_ALLOWED_ORIGINS can be
+// configured alongside the binary. It searches next to the executable first
+// and then the current working directory, so double-click launches, shortcuts
+// and services (whose working directory may differ from the .exe location) all
+// find the file.
 //
 // Existing environment variables are never overwritten: a real env var
 // (export/set, a service manager, docker) always wins over the file. Blank
 // lines, `#` comments and malformed lines are ignored.
-func loadEnv(path string) {
+func loadEnv() (string, bool) {
+	for _, dir := range envDirs() {
+		path := filepath.Join(dir, ".env")
+		if loadEnvFile(path) {
+			return path, true
+		}
+	}
+	return "", false
+}
+
+// envDirs returns the directories in which .env is looked up, de-duplicated.
+func envDirs() []string {
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	if wd, err := os.Getwd(); err == nil {
+		dirs = append(dirs, wd)
+	}
+
+	var out []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		if d == "" || seen[d] {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
+	}
+	return out
+}
+
+func loadEnvFile(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
-		return
+		return false
 	}
 	defer f.Close()
 
@@ -66,4 +104,5 @@ func loadEnv(path string) {
 		}
 		os.Setenv(key, value)
 	}
+	return true
 }

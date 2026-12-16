@@ -49,6 +49,17 @@ const (
 	MaxBodyBytes = 16 << 20
 )
 
+// defaultAllowedOrigins is compiled directly into the binary so the official
+// cashier web clients can print without any .env or environment setup. It is
+// additive: origins listed in POS_PRINTER_ALLOWED_ORIGINS (from .env or the
+// environment) may allow more, but never remove these.
+var defaultAllowedOrigins = []string{
+	"https://staging-dc.alyasinimart.com",
+	"https://dc.alyasinimart.com",
+	"https://kasir.kodebagus.com",
+	"https://alfindo.id",
+}
+
 // methodsByPath is the method allowlist. Paths absent from the map are not
 // served by this server; the mux already answers 404 for them.
 var methodsByPath = map[string]string{
@@ -127,12 +138,18 @@ func originAllowed(origin, requestHost string) bool {
 	if normalized == "" {
 		return false
 	}
-	for _, allowed := range envList("POS_PRINTER_ALLOWED_ORIGINS") {
+	for _, allowed := range AllowedOrigins() {
 		if normalizeOrigin(allowed) == normalized {
 			return true
 		}
 	}
 	return false
+}
+
+// AllowedOrigins returns the origins the server accepts: the hardcoded
+// defaults plus any POS_PRINTER_ALLOWED_ORIGINS entries.
+func AllowedOrigins() []string {
+	return append(append([]string{}, defaultAllowedOrigins...), envList("POS_PRINTER_ALLOWED_ORIGINS")...)
 }
 
 // normalizeOrigin returns a canonical "scheme://host[:port]" string used to

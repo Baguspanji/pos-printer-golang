@@ -174,7 +174,7 @@ func TestOriginAllowedNormalizesAllowlist(t *testing.T) {
 		{"http://pos.example.com:80", true},
 		{"http://pos.example.com/checkout", true},
 		{"https://app.example.com:8443", true},
-		{"https://app.example.com", false},  // entry pins :8443, not :443
+		{"https://app.example.com", false}, // entry pins :8443, not :443
 		{"http://pos.example.com:8080", false},
 		{"https://evil.example.com", false},
 	}
@@ -182,6 +182,25 @@ func TestOriginAllowedNormalizesAllowlist(t *testing.T) {
 		t.Run(c.origin, func(t *testing.T) {
 			if got := originAllowed(c.origin, "localhost:3000"); got != c.want {
 				t.Fatalf("originAllowed(%q) = %v; want %v", c.origin, got, c.want)
+			}
+		})
+	}
+}
+
+func TestOriginAllowedIncludesHardcodedDefaults(t *testing.T) {
+	// These origins are compiled into the binary and must be accepted even
+	// with no POS_PRINTER_ALLOWED_ORIGINS set.
+	isolateEnv(t)
+
+	for _, origin := range []string{
+		"https://staging-dc.alyasinimart.com",
+		"https://dc.alyasinimart.com",
+		"https://kasir.kodebagus.com",
+		"https://alfindo.id",
+	} {
+		t.Run(origin, func(t *testing.T) {
+			if got := originAllowed(origin, "localhost:3000"); !got {
+				t.Fatalf("originAllowed(%q) = false; want true (hardcoded default)", origin)
 			}
 		})
 	}
